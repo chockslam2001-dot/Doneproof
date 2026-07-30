@@ -7,7 +7,6 @@ import {
   Fingerprint, ShieldCheck, Eye, Hand, Music, ArrowLeft, Zap, RefreshCw,
   CalendarClock, Users, AlertCircle, ChevronDown, Trash2, Sunrise, Edit2, Undo2
 } from "lucide-react";
-import ProofViewer from "./DoneProof/Features/ProofViewer";
 
 /* ---------------------------------- */
 /* design tokens (stone / amber / sky / rose, core tailwind only) */
@@ -358,8 +357,8 @@ export default function DoneProofApp({ initialData = null }) {
   const [editingRoutine, setEditingRoutine] = useState(null);
   const [editingVaultItem, setEditingVaultItem] = useState(null);
 
-  // Image/audio proof viewer
-  const [proofViewer, setProofViewer] = useState(null); // { type: "task" | "timeline", item }
+  // Image proof viewer
+  const [proofViewer, setProofViewer] = useState(null); // { type: "task" | "timeline", task, proofImages }
 
   const [timelineQuery, setTimelineQuery] = useState("");
   const [vaultQuery, setVaultQuery] = useState("");
@@ -391,8 +390,7 @@ export default function DoneProofApp({ initialData = null }) {
     const timeStr = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     let taskName = "";
     let routineName = "";
-    const proofImages = extra?.proofImages || [];
-    const proofAudios = extra?.proofAudios || [];
+    let proofImages = [];
     
     setRoutines((prev) =>
       prev.map((r) => {
@@ -403,12 +401,13 @@ export default function DoneProofApp({ initialData = null }) {
           tasks: r.tasks.map((t) => {
             if (t.id !== taskId) return t;
             taskName = t.name;
+            // Preserve or add proofImages from extra
+            proofImages = extra?.proofImages || [];
             return { 
               ...t, 
               done: true, 
               doneAt: timeStr,
-              proofImages,
-              proofAudios
+              proofImages: proofImages,
             };
           }),
         };
@@ -424,8 +423,7 @@ export default function DoneProofApp({ initialData = null }) {
         type: extra?.type || "timestamp", 
         note: extra?.note, 
         tag: extra?.tag || "Home",
-        proofImages,
-        proofAudios
+        proofImages: proofImages,
       },
       ...prev,
     ]);
@@ -563,10 +561,8 @@ export default function DoneProofApp({ initialData = null }) {
             onDeleteTrusted={(id, label) => softDeleteTrustedTask(id, label)}
             onAddTrusted={() => setTrustedAddOpen(true)}
             onViewProof={(task) => {
-              const hasProofImages = task.proofImages && task.proofImages.length > 0;
-              const hasProofAudios = task.proofAudios && task.proofAudios.length > 0;
-              if (hasProofImages || hasProofAudios) {
-                setProofViewer({ type: "task", item: task });
+              if (task.proofImages && task.proofImages.length > 0) {
+                setProofViewer({ type: "task", task, proofImages: task.proofImages });
               }
             }}
           />
@@ -716,8 +712,9 @@ export default function DoneProofApp({ initialData = null }) {
       </Sheet>
 
       {proofViewer && (
-        <ProofViewer 
-          item={proofViewer.item}
+        <ImageProofModal 
+          task={proofViewer.task} 
+          proofImages={proofViewer.proofImages}
           onClose={() => setProofViewer(null)}
         />
       )}
@@ -940,12 +937,11 @@ function RoutineCard({ routine, onTapTask, onEdit, onDelete, onViewProof }) {
 
 function TaskRow({ task, onTap, onViewProof }) {
   const hasProofImages = task.proofImages && task.proofImages.length > 0;
-  const hasProofAudios = task.proofAudios && task.proofAudios.length > 0;
   
   return (
     <>
       <button 
-        onClick={() => (task.done && (hasProofImages || hasProofAudios)) ? onViewProof?.() : onTap()} 
+        onClick={() => task.done && hasProofImages ? onViewProof?.() : onTap()} 
         disabled={!task.done && !onTap}
         className="w-full flex items-center gap-3 py-2.5 text-left hover:bg-stone-50 rounded-lg transition-colors disabled:cursor-default"
       >
@@ -954,38 +950,17 @@ function TaskRow({ task, onTap, onViewProof }) {
         </span>
         <span className="flex-1 min-w-0">
           <span className={`block text-sm ${task.done ? "text-stone-500 line-through" : "text-stone-700"}`}>{task.name}</span>
-          <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+          <div className="mt-0.5 flex items-center gap-2">
             {task.done ? (
               <>
                 <span className="text-xs text-stone-400">{task.doneAt}</span>
                 {hasProofImages && (
                   <div className="flex gap-1">
-                    {task.proofImages.slice(0, 3).map((img, idx) => (
+                    {task.proofImages.map((img, idx) => (
                       <div key={img.id} className="h-5 w-5 rounded overflow-hidden border border-stone-200">
                         <img src={img.url} alt={`Proof ${idx + 1}`} className="w-full h-full object-cover" />
                       </div>
                     ))}
-                    {task.proofImages.length > 3 && (
-                      <div className="h-5 w-5 rounded overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center">
-                        <span className="text-xs text-stone-400">+{task.proofImages.length - 3}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {hasProofAudios && (
-                  <div className="flex gap-1">
-                    {task.proofAudios.slice(0, 3).map((audio, idx) => (
-                      <div key={audio.id} className="h-5 w-5 rounded border border-stone-200 bg-stone-100 flex items-center justify-center">
-                        <svg className="w-3 h-3 text-stone-400" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
-                        </svg>
-                      </div>
-                    ))}
-                    {task.proofAudios.length > 3 && (
-                      <div className="h-5 w-5 rounded border border-stone-200 bg-stone-100 flex items-center justify-center">
-                        <span className="text-xs text-stone-400">+{task.proofAudios.length - 3}</span>
-                      </div>
-                    )}
                   </div>
                 )}
               </>
@@ -1000,7 +975,7 @@ function TaskRow({ task, onTap, onViewProof }) {
           </div>
         </span>
         {!task.done && <span className="text-xs font-semibold text-sky-500 shrink-0">Tap</span>}
-        {task.done && (hasProofImages || hasProofAudios) && <span className="text-xs font-semibold text-sky-500 shrink-0">View</span>}
+        {task.done && hasProofImages && <span className="text-xs font-semibold text-sky-500 shrink-0">View</span>}
       </button>
     </>
   );
@@ -1011,126 +986,31 @@ function TaskRow({ task, onTap, onViewProof }) {
 /* ---------------------------------- */
 
 function QuickProofScreen({ task, onClose, onSave }) {
+  const [captured, setCaptured] = useState(false);
   const [note, setNote] = useState("");
-  const [photoPreviews, setPhotoPreviews] = useState([]); // Array of { id, dataUrl, file }
+  const [photoPreview, setPhotoPreview] = useState(null);
   const [uploading, setUploading] = useState(false);
   const needsPhoto = task.proofs.includes("photo");
   const needsVoice = task.proofs.includes("voice");
   const needsNote = task.proofs.includes("note");
   const needsLocation = task.proofs.includes("location");
   const [recording, setRecording] = useState(false);
-  const [voiceRecordings, setVoiceRecordings] = useState([]); // Array of { id, blob, url, duration }
-  const [mediaRecorder, setMediaRecorder] = useState(null);
-  const [recordingStartTime, setRecordingStartTime] = useState(null);
-  const audioChunksRef = useRef([]);
+  const [voiceDone, setVoiceDone] = useState(false);
 
-  const canSave = (!needsPhoto || photoPreviews.length > 0) && (!needsVoice || voiceRecordings.length > 0) && (!needsNote || note.trim().length > 0);
+  const canSave = (!needsPhoto || captured) && (!needsVoice || voiceDone) && (!needsNote || note.trim().length > 0);
 
   const handlePhotoUpload = async (e) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    for (const file of files) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setPhotoPreviews((prev) => [
-          ...prev,
-          {
-            id: uid(),
-            dataUrl: event.target?.result,
-            file: file,
-            timestamp: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-          }
-        ]);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
+    // Create preview
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setPhotoPreview(event.target?.result);
+    };
+    reader.readAsDataURL(file);
 
-  const removePhoto = (id) => {
-    setPhotoPreviews((prev) => prev.filter((p) => p.id !== id));
-  };
-
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          audioChunksRef.current.push(e.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const url = URL.createObjectURL(blob);
-        const duration = recordingStartTime ? (Date.now() - recordingStartTime) / 1000 : 0;
-        
-        setVoiceRecordings((prev) => [
-          ...prev,
-          {
-            id: uid(),
-            blob: blob,
-            url: url,
-            duration: Math.round(duration),
-            timestamp: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-          }
-        ]);
-
-        // Stop all tracks
-        stream.getTracks().forEach(track => track.stop());
-        setRecording(false);
-        setMediaRecorder(null);
-      };
-
-      recorder.start();
-      setMediaRecorder(recorder);
-      setRecordingStartTime(Date.now());
-      setRecording(true);
-    } catch (error) {
-      console.error('Error accessing microphone:', error);
-      alert('Could not access microphone. Please check permissions.');
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorder && mediaRecorder.state === 'recording') {
-      mediaRecorder.stop();
-    }
-  };
-
-  const removeRecording = (id) => {
-    setVoiceRecordings((prev) => prev.filter((r) => r.id !== id));
-  };
-
-  const formatDuration = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  const handleSave = () => {
-    const proofImages = photoPreviews.map(p => ({
-      id: p.id,
-      url: p.dataUrl,
-      timestamp: p.timestamp
-    }));
-
-    const proofAudios = voiceRecordings.map(a => ({
-      id: a.id,
-      url: a.url,
-      duration: a.duration,
-      timestamp: a.timestamp
-    }));
-
-    onSave({
-      type: needsPhoto ? "photo" : needsVoice ? "voice" : needsNote ? "note" : "timestamp",
-      note,
-      proofImages,
-      proofAudios
-    });
+    setCaptured(true);
   };
 
   return (
@@ -1151,89 +1031,48 @@ function QuickProofScreen({ task, onClose, onSave }) {
             <input
               type="file"
               accept="image/*"
-              capture="environment"
               onChange={handlePhotoUpload}
               className="hidden"
               id="photo-input"
             />
-            {photoPreviews.length === 0 ? (
-              <label
-                htmlFor="photo-input"
-                className="block w-full aspect-square rounded-3xl flex flex-col items-center justify-center gap-2 transition-colors duration-300 cursor-pointer bg-stone-100 hover:bg-stone-200"
-              >
-                <Camera size={32} className="text-stone-400" />
-                <span className="text-sm font-medium text-stone-400">Tap to capture or upload</span>
-              </label>
-            ) : (
-              <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-2">
-                  {photoPreviews.map((preview) => (
-                    <div key={preview.id} className="relative aspect-square rounded-2xl overflow-hidden">
-                      <img src={preview.dataUrl} alt="Preview" className="w-full h-full object-cover" />
-                      <button
-                        onClick={() => removePhoto(preview.id)}
-                        className="absolute top-1 right-1 h-6 w-6 rounded-full bg-black bg-opacity-50 flex items-center justify-center text-white"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ))}
-                  <label
-                    htmlFor="photo-input"
-                    className="aspect-square rounded-2xl border-2 border-dashed border-stone-200 flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-stone-50"
-                  >
-                    <Plus size={20} className="text-stone-400" />
-                    <span className="text-xs text-stone-400">Add more</span>
-                  </label>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-sky-600 font-medium">
-                  <Check size={16} />
-                  <span>{photoPreviews.length} photo{photoPreviews.length > 1 ? 's' : ''} saved</span>
-                </div>
-              </div>
-            )}
+            <label
+              htmlFor="photo-input"
+              className={`block w-full aspect-square rounded-3xl flex flex-col items-center justify-center gap-2 transition-colors duration-300 cursor-pointer ${captured ? "bg-sky-50" : "bg-stone-100"}`}
+            >
+              {captured ? (
+                <>
+                  {photoPreview && (
+                    <img src={photoPreview} alt="Preview" className="absolute inset-0 w-full h-full object-cover rounded-3xl" />
+                  )}
+                  <div className="relative z-10 h-16 w-16 rounded-full bg-sky-400 flex items-center justify-center">
+                    <Check size={26} className="text-white" />
+                  </div>
+                  <span className="relative z-10 text-sm font-medium text-sky-600 mt-1">Photo saved</span>
+                </>
+              ) : (
+                <>
+                  <Camera size={32} className="text-stone-400" />
+                  <span className="text-sm font-medium text-stone-400">Tap to capture</span>
+                </>
+              )}
+            </label>
           </div>
         )}
 
         {needsVoice && (
-          <div>
-            <div className="rounded-3xl bg-stone-50 p-5 flex flex-col items-center">
-              {recording ? (
-                <button
-                  onClick={stopRecording}
-                  className="h-16 w-16 rounded-full bg-rose-400 flex items-center justify-center animate-pulse"
-                >
-                  <div className="h-8 w-8 bg-white rounded-sm" />
-                </button>
-              ) : (
-                <button
-                  onClick={startRecording}
-                  className={`h-16 w-16 rounded-full flex items-center justify-center transition-colors ${voiceRecordings.length > 0 ? "bg-sky-400" : "bg-stone-200"}`}
-                >
-                  {voiceRecordings.length > 0 ? <Check size={24} className="text-white" /> : <Mic size={22} className="text-stone-500" />}
-                </button>
-              )}
-              <span className="text-sm text-stone-500 mt-3">
-                {recording ? "Listening... Tap to stop" : voiceRecordings.length > 0 ? `${voiceRecordings.length} recording${voiceRecordings.length > 1 ? 's' : ''} saved` : "Tap to record"}
-              </span>
-            </div>
-            
-            {voiceRecordings.length > 0 && (
-              <div className="mt-3 space-y-2">
-                {voiceRecordings.map((recording) => (
-                  <div key={recording.id} className="rounded-2xl bg-stone-50 p-3 flex items-center gap-3">
-                    <audio controls src={recording.url} className="flex-1 h-10" />
-                    <span className="text-xs text-stone-400">{formatDuration(recording.duration)}</span>
-                    <button
-                      onClick={() => removeRecording(recording.id)}
-                      className="h-7 w-7 rounded-full bg-stone-200 flex items-center justify-center text-stone-500"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+          <div className="rounded-3xl bg-stone-50 p-5 flex flex-col items-center">
+            <button
+              onClick={() => {
+                setRecording(true);
+                setTimeout(() => { setRecording(false); setVoiceDone(true); }, 1400);
+              }}
+              className={`h-16 w-16 rounded-full flex items-center justify-center transition-colors ${voiceDone ? "bg-sky-400" : recording ? "bg-rose-400" : "bg-stone-200"}`}
+            >
+              {voiceDone ? <Check size={24} className="text-white" /> : <Mic size={22} className={recording ? "text-white" : "text-stone-500"} />}
+            </button>
+            <span className="text-sm text-stone-500 mt-3">
+              {voiceDone ? "Voice note saved" : recording ? "Listening..." : "Tap to record"}
+            </span>
           </div>
         )}
 
@@ -1266,7 +1105,7 @@ function QuickProofScreen({ task, onClose, onSave }) {
       <div className="shrink-0 px-5 pb-6 pt-2">
         <button
           disabled={!canSave}
-          onClick={handleSave}
+          onClick={() => onSave({ type: needsPhoto ? "photo" : needsVoice ? "voice" : needsNote ? "note" : "timestamp", note })}
           className={`w-full rounded-2xl py-3.5 text-sm font-semibold transition-colors ${canSave ? "bg-stone-800 text-white" : "bg-stone-100 text-stone-300"}`}
         >
           Confirm done
